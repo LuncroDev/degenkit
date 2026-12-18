@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """DegenKit SEO pass — idempotent. Run from the site root:  python3 seo/apply_seo.py
 Adds/refreshes: meta description, canonical, Open Graph, Twitter, theme-color, manifest, icons,
-JSON-LD (Organization, WebSite, WebApplication, FAQPage, BreadcrumbList), robots.txt, llms.txt, sitemap.xml."""
+JSON-LD (Organization, WebSite, Service, FAQPage, BreadcrumbList), robots.txt, llms.txt, sitemap.xml."""
 import re, json, html, pathlib, datetime
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = "https://degenkit.app"
@@ -10,14 +10,14 @@ IMG = SITE + "/assets/mascot-hero.png"
 ROBOTS_META = '<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">'
 
 PAGES = {
- "index.html": dict(url="/", title="DegenKit — No-Code Token Launcher (Solana, Ethereum, BNB, Base)",
-   desc="Launch tokens with no code on Solana, Ethereum, BNB Chain, Base and Robinhood Chain. Non-custodial, one signature, flat fee, tax tokens included."),
- "launch/index.html": dict(url="/launch/", title="Create a Crypto Token Without Code — Choose Your Network | DegenKit",
-   desc="Pick a network and create your token in minutes: Solana, Ethereum, BNB Chain, Base or Robinhood Chain. Non-custodial, no coding, one signature."),
- "launch/solana/index.html": dict(url="/launch/solana/", title="Create a Solana Token Without Code — SPL Token Creator | DegenKit",
+ "index.html": dict(url="/", title="Token Generator: Create a Crypto Token, No Code | DegenKit",
+   desc="No-code token generator and token creator for Solana, Ethereum, BNB Chain, Base, Robinhood Chain and Elysium. Non-custodial, one signature, tax tokens included."),
+ "launch/index.html": dict(url="/launch/", title="Token Creator: Make a Crypto Token Without Code | DegenKit",
+   desc="Pick a network and create your token in minutes: Solana, Ethereum, BNB Chain, Base, Robinhood Chain or Elysium. Non-custodial, no coding, one signature."),
+ "launch/solana/index.html": dict(url="/launch/solana/", title="Solana Token Creator: Make an SPL Token, No Code | DegenKit",
    desc="Create an SPL token on Solana in one signature. Set name, symbol, supply and image; mint and freeze authority revoked and metadata locked. Includes Swap, Airdrop, Multisender and Scanner.",
    chain="Solana"),
- "launch/ethereum/index.html": dict(url="/launch/ethereum/", title="Create an Ethereum Token (ERC-20) Without Code | DegenKit",
+ "launch/ethereum/index.html": dict(url="/launch/ethereum/", title="Ethereum Token Creator: Create an ERC-20, No Code | DegenKit",
    desc="Create a fixed-supply ERC-20 or a custom buy/sell tax token on Ethereum with no code. Connect your wallet, fill one form, sign once.",
    chain="Ethereum"),
  "launch/bnb/index.html": dict(url="/launch/bnb/", title="Create a BNB Chain Token (BEP-20) & Tax Token | DegenKit",
@@ -26,8 +26,11 @@ PAGES = {
  "launch/base/index.html": dict(url="/launch/base/", title="Create a Base Token (ERC-20) Without Code | DegenKit",
    desc="Launch an ERC-20 or tax token on Base, Coinbase's low-fee Layer 2, with no code. Fill one form and sign once from your own wallet.",
    chain="Base"),
- "launch/robinhood/index.html": dict(url="/launch/robinhood/", title="Create a Robinhood Chain Token Without Code | DegenKit",
-   desc="Launch a fixed-supply or tax token on Robinhood Chain with no code. Same simple one-form, one-signature flow, non-custodial.",
+ "launch/elysium/index.html": dict(url="/launch/elysium/", title="Elysium Token Creator: ERC-20 & Tax Tokens | DegenKit",
+   desc="Create a fixed-supply or tax token on Elysium, Kinetiq's Layer 2 for the Hyperliquid ecosystem, with no code. Non-custodial, one signature.",
+   chain="Elysium"),
+ "launch/robinhood/index.html": dict(url="/launch/robinhood/", title="Robinhood Chain Token Creator (Pons Alternative) | DegenKit",
+   desc="Create your own token on Robinhood Chain with no code: fixed supply or tax token, non-custodial, one signature. An independent alternative to launchpads like Pons.",
    chain="Robinhood Chain"),
  "security/index.html": dict(url="/security/", title="Security & Transparency | DegenKit",
    desc="What DegenKit can and can't do, what you sign, the public fee address and how to verify the open-source code. Non-custodial, not audited."),
@@ -38,9 +41,10 @@ PAGES = {
  "privacy/index.html": dict(url="/privacy/", title="Privacy Policy | DegenKit",
    desc="How DegenKit handles data. The site is non-custodial: private keys and transactions never leave your wallet."),
 }
-ORG = {"@type": "Organization", "@id": SITE + "/#org", "name": "DegenKit", "url": SITE + "/",
+ORG = {"@type": "Organization", "@id": SITE + "/#org", "name": "DegenKit",
+       "alternateName": ["DegenKit App", "degenkit.app", "Degen Kit"], "url": SITE + "/",
        "logo": {"@type": "ImageObject", "url": SITE + "/assets/icon.png", "width": 160, "height": 160},
-       "sameAs": ["https://x.com/DegenKitApp"]}
+       "sameAs": ["https://x.com/DegenKitApp", "https://github.com/LuncroDev/degenkit-app"]}
 
 def esc(s): return html.escape(s, quote=True)
 def ld(obj): return '<script type="application/ld+json">%s</script>' % json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
@@ -63,7 +67,7 @@ def seo_block(p):
     return "\n".join([
         f'<!-- seo:start -->',
         f'<title>{esc(p["title"])}</title>',
-        f'<meta name="description" content="{esc(p["desc"])}">',
+        f'<meta name="description" content="{esc(clamp(p["desc"]))}">',
         f'<link rel="canonical" href="{u}">',
         ROBOTS_META,
         f'<meta name="theme-color" content="#0B0B0E">',
@@ -84,28 +88,30 @@ def seo_block(p):
         f'<link rel="manifest" href="/manifest.webmanifest">',
         f'<!-- seo:end -->'])
 
+def clamp(d, n=158):
+    if len(d) <= n: return d
+    return d[:n].rsplit(" ", 1)[0].rstrip(",;:.-") + "…"
+
 def jsonld_for(name, p, h):
     out = []
     if name == "index.html":
         out.append({"@context": "https://schema.org", **ORG})
         out.append({"@context": "https://schema.org", "@type": "WebSite", "@id": SITE + "/#website", "url": SITE + "/",
-                    "name": "DegenKit", "inLanguage": "en", "publisher": {"@id": SITE + "/#org"}})
-        out.append({"@context": "https://schema.org", "@type": "WebApplication", "name": "DegenKit", "url": SITE + "/",
-                    "applicationCategory": "FinanceApplication", "operatingSystem": "Any (web browser)",
-                    "browserRequirements": "Requires JavaScript and a Web3 wallet",
-                    "description": p["desc"], "publisher": {"@id": SITE + "/#org"},
-                    "featureList": ["No-code token creation", "Solana, Ethereum, BNB Chain, Base and Robinhood Chain",
-                                    "Non-custodial: you sign every transaction", "Buy/sell tax tokens on EVM chains",
-                                    "Token authorities, metadata, burn, airdrop, multisender, scanner and swap tools on Solana"]})
+                    "name": "DegenKit", "alternateName": ["DegenKit App", "degenkit.app"], "inLanguage": "en", "publisher": {"@id": SITE + "/#org"}})
+        nets = [("Solana token creator", "/launch/solana/"), ("Ethereum token creator", "/launch/ethereum/"), ("BNB Chain token creator", "/launch/bnb/"),
+                ("Base token creator", "/launch/base/"), ("Robinhood Chain token creator", "/launch/robinhood/"), ("Elysium token creator", "/launch/elysium/")]
+        out.append({"@context": "https://schema.org", "@type": "Service", "@id": SITE + "/#service", "name": "DegenKit token creator",
+                    "serviceType": "No-code crypto token creation software", "url": SITE + "/", "provider": {"@id": SITE + "/#org"},
+                    "areaServed": "Worldwide",
+                    "description": "No-code token generator and token creator for Solana, Ethereum, BNB Chain, Base, Robinhood Chain and Elysium. Non-custodial: users sign every transaction in their own wallet.",
+                    "hasOfferCatalog": {"@type": "OfferCatalog", "name": "Token creators by network",
+                                        "itemListElement": [{"@type": "Offer", "itemOffered": {"@type": "Service", "name": n, "url": SITE + u}} for n, u in nets]}})
         qa = []
         for m in re.finditer(r'<details class="faq-item[^"]*"[^>]*>\s*<summary>(.*?)</summary>\s*<div class="a">(.*?)</div>', h, re.S):
             q = strip_tags(re.sub(r'<span class="plus">.*?</span>', "", m.group(1), flags=re.S)); a = strip_tags(m.group(2))
             if q and a: qa.append({"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}})
         if qa: out.append({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": qa})
     elif name.startswith("launch/") and p.get("chain"):
-        out.append({"@context": "https://schema.org", "@type": "WebApplication", "name": f"DegenKit — {p['chain']} token creator",
-                    "url": SITE + p["url"], "applicationCategory": "FinanceApplication", "operatingSystem": "Any (web browser)",
-                    "description": p["desc"], "isPartOf": {"@id": SITE + "/#website"}, "publisher": {"@id": SITE + "/#org"}})
         out.append(crumbs([("DegenKit", "/"), ("Launch", "/launch/"), (p["chain"], p["url"])]))
     elif name == "launch/index.html":
         out.append(crumbs([("DegenKit", "/"), ("Launch", "/launch/")]))
@@ -169,7 +175,7 @@ Sitemap: {SITE}/sitemap.xml
 """, encoding="utf-8")
     (ROOT / "llms.txt").write_text(f"""# DegenKit
 
-> DegenKit ({SITE}) is a no-code, non-custodial token launcher. Create a token on Solana, Ethereum, BNB Chain, Base or Robinhood Chain by filling one form and signing one transaction from your own wallet. DegenKit never holds keys or funds.
+> DegenKit ({SITE}) is a no-code, non-custodial token launcher. Create a token on Solana, Ethereum, BNB Chain, Base, Robinhood Chain or Elysium by filling one form and signing one transaction from your own wallet. DegenKit never holds keys or funds.
 
 ## Launch a token
 - [Choose a network]({SITE}/launch/): network selector
@@ -177,7 +183,12 @@ Sitemap: {SITE}/sitemap.xml
 - [Ethereum]({SITE}/launch/ethereum/): fixed-supply ERC-20 and tax tokens
 - [BNB Chain]({SITE}/launch/bnb/): BEP-20 and tax tokens
 - [Base]({SITE}/launch/base/): ERC-20 and tax tokens
+- [Elysium]({SITE}/launch/elysium/): ERC-20 and tax tokens on Kinetiq's Hyperliquid Layer 2
 - [Robinhood Chain]({SITE}/launch/robinhood/): fixed-supply and tax tokens
+
+## Free tools
+- [Token approval checker]({SITE}/tools/token-approval-checker/): find and revoke ERC-20 approvals on Ethereum, Robinhood Chain, Base, BNB Chain and Elysium
+- [Robinhood Chain RPC]({SITE}/tools/robinhood-chain-rpc/): RPC URLs, chain ID 4663, live status, add to wallet
 
 ## Learn
 - [Blog]({SITE}/blog/): guides on token launches, authorities, taxes, airdrops and risk checks
@@ -193,7 +204,7 @@ Sitemap: {SITE}/sitemap.xml
                   {"src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png"}]}, indent=2), encoding="utf-8")
     # sitemap: static section only; blog entries are (re)added by blog-src/build.py
     pri = {"/": ("weekly", "1.0"), "/launch/": ("weekly", "0.9"), "/launch/solana/": ("weekly", "0.9"),
-           "/launch/ethereum/": ("weekly", "0.9"), "/launch/bnb/": ("weekly", "0.8"), "/launch/base/": ("weekly", "0.8"),
+           "/launch/ethereum/": ("weekly", "0.9"), "/launch/bnb/": ("weekly", "0.8"), "/launch/base/": ("weekly", "0.8"), "/launch/elysium/": ("weekly", "0.8"),
            "/launch/robinhood/": ("weekly", "0.8"), "/support/": ("monthly", "0.5"), "/security/": ("monthly", "0.6"), "/terms/": ("yearly", "0.3"),
            "/privacy/": ("yearly", "0.3")}
     rows = "".join(f"  <url><loc>{SITE}{u}</loc><lastmod>{TODAY}</lastmod><changefreq>{c}</changefreq><priority>{pr}</priority></url>\n" for u, (c, pr) in pri.items())
